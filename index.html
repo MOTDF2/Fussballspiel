@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Kick 2:2">
 <meta name="theme-color" content="#14532d">
 <title>Kick 2:2</title>
@@ -209,7 +209,7 @@ table.st tr.sum td{border-top:2px solid #d3ddd6;border-bottom:0;font-weight:800}
       <li><b>Ausdauer:</b> Der Balken unter dem Spieler zeigt die Kraft. Müde Spieler sind langsamer und schiessen schwächer.</li>
       <li><b>Wechseln:</b> «Wechsel» springt zum anderen Spieler. Auswechseln geht über Pause → «Auswechseln», höchstens 3 Wechsel pro Spiel.</li>
       <li><b>Tor (ohne Spielzeit):</b> Der Gegner verliert 1 Leben. Wer keine Leben mehr hat, verliert.</li>
-      <li><b>Trophäen &amp; Shop:</b> Blau bekommt pro Sieg 10 🏆, pro Niederlage 5 🏆. Im Shop wird nur Blau verbessert: Team-Upgrades für alle Spieler (ab 20 🏆) und Einzeltraining (ab 10 🏆). Im 2-Spieler-Modus spielt Rot mit denselben Werten wie Blau, damit es fair bleibt.</li>
+      <li><b>Trophäen &amp; Shop:</b> Blau bekommt pro Sieg 10 🏆, pro Niederlage 5 🏆. Im Shop wird nur Blau verbessert: Team-Upgrades für alle Spieler (ab 20 🏆) und Einzeltraining (ab 10 🏆). Rot (2 Spieler) und der Computer spielen mit denselben Werten wie Blau. Der Computer wächst also mit.</li>
       <li><b>Turnier:</b> Drei Spiele gegen den Computer: Runde 1 (leicht), Halbfinal (mittel), Final (schwer). Wer verliert, scheidet aus. Turniersieg = 30 🏆 Bonus.</li>
       <li><b>Spiel auf Zeit:</b> In den Einstellungen wählbar (1, 2, 3 oder 5 Minuten). Dann gibt es keine Leben, es zählen nur die Tore. Bei Abpfiff gewinnt, wer mehr Tore geschossen hat. Bei Gleichstand entscheidet das nächste Tor (Golden Goal).</li>
       <li><b>2 Spieler:</b> Handy flach zwischen euch legen. Blau unten, Rot oben.</li>
@@ -240,6 +240,7 @@ table.st tr.sum td{border-top:2px solid #d3ddd6;border-bottom:0;font-weight:800}
   <div class="card">
     <label class="chk"><input type="checkbox" id="soundChk"> Ton an</label>
     <p class="small">Spielzeit und Ton gelten für alle Benutzer. Trophäen, Upgrades, Statistik, Turnier und Namen hat jeder Benutzer für sich. Alles bleibt nur auf diesem Gerät.</p>
+    <p class="small" style="margin-bottom:0">Version <span id="appVersion"></span></p>
   </div>
   <div class="card"><button class="big back">Zurück</button></div>
 </div>
@@ -386,6 +387,7 @@ function tourSteps(stage, lostAt, won) {
   }).join('') + '</div>';
 }
 /* ===== Trophäen & Training ===== */
+const APP_VERSION = 'v12'; // muss zu CACHE_NAME in sw.js passen (kick22-v12)
 const WIN_TROPHIES = 10, LOSS_TROPHIES = 5, MAX_LVL = 5;
 const ATTRS = [
   { k: 'spd', label: 'Tempo' },
@@ -466,8 +468,8 @@ let G = null;
 function newCtrl() { return { joyId: null, base: null, cur: null, jx: 0, jy: 0, btnId: { A: null, B: null }, charge: -1 }; }
 function makeSquad(t, mode) {
   const names = (mode === 'cpu' && t === 1) ? CPU_NAMES : (settings.squad[t] || DEF_NAMES[t]);
-  // Nur Blau wird im Shop verbessert. Rot bekommt im 2-Spieler-Modus dieselben Werte (ausgeglichen), der Computer bleibt unverändert.
-  const ups = (mode === 'cpu' && t === 1) ? null : progress.up[0];
+  // Nur Blau wird im Shop verbessert. Rot (2 Spieler) und der Computer spielen mit denselben Werten (ausgeglichen).
+  const ups = progress.up[0];
   return ROLES.map((r, i) => Object.assign({}, r, ups ? applyUps(r, ups[i], progress.team[0]) : { acc: 1, rec: 1 }, {
     name: String(names[i] || '').trim() || DEF_NAMES[t][i], slot: i,
     stamina: 1, yellow: false, red: false, out: false, onField: i < 2,
@@ -482,7 +484,7 @@ function newGame() {
     mode: gm, diff: tourOn ? TOUR[tour.stage].diff : settings.diff, tour: tourOn ? tour.stage : null,
     lives: [LIVES, LIVES], players: [],
     squad: [makeSquad(0, gm), makeSquad(1, gm)],
-    subsLeft: [MAX_SUBS + progress.team[0].subs, MAX_SUBS + (gm === 'cpu' ? 0 : progress.team[0].subs)],
+    subsLeft: [MAX_SUBS + progress.team[0].subs, MAX_SUBS + progress.team[0].subs],
     ball: { x: W / 2, y: H / 2, vx: 0, vy: 0, owner: null, kicker: null, kickT: 0, kind: null, lastTouch: 0, passTo: null },
     ref: { x: W * .78, y: H / 2, vx: 0, vy: 0, fx: -1, fy: 0, step: 0 },
     phase: 'ready', phaseT: 1.3, label: '', labelTeam: 0, texts: [], paused: false, over: false,
@@ -1525,7 +1527,7 @@ function renderShop() {
     }
     h += '</div>';
   });
-  h += '<p class="small">Pro Stufe: Tempo +2.5 %, Schuss +2 % Kraft und genauer, Grätsche +5 % Erfolg, Ausdauer +8 %. Team- und Einzeltraining zählen zusammen.<br>Im 2-Spieler-Modus spielt Rot automatisch mit denselben Werten wie Blau. Der Computer bleibt gleich stark.</p>';
+  h += '<p class="small">Pro Stufe: Tempo +2.5 %, Schuss +2 % Kraft und genauer, Grätsche +5 % Erfolg, Ausdauer +8 %. Team- und Einzeltraining zählen zusammen.<br>Rot (2 Spieler) und der Computer spielen automatisch mit denselben Werten wie Blau.</p>';
   $('shopBody').innerHTML = h;
 }
 $('shopBody').addEventListener('click', e => {
@@ -1578,6 +1580,11 @@ async function loadUser(id) {
     progress = pg;
     if (!Array.isArray(progress.team)) progress.team = [emptyTeam(), emptyTeam()];
     progress.team = progress.team.map(x => Object.assign(emptyTeam(), x));
+    // Alte Rot-Daten (vor «nur Blau») entfernen
+    if (progress.trophies[1] || JSON.stringify(progress.up[1]) !== JSON.stringify(emptyUps()) || JSON.stringify(progress.team[1]) !== JSON.stringify(emptyTeam())) {
+      progress.trophies[1] = 0; progress.up[1] = emptyUps(); progress.team[1] = emptyTeam();
+      Storage.set('progress:' + id, progress);
+    }
   }
   saveSettings();
 }
@@ -1783,6 +1790,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) pause
   await renderUsers();
   resize();
   requestAnimationFrame(loop);
+  $('appVersion').textContent = APP_VERSION;
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 })();
 </script>
